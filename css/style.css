@@ -82,7 +82,7 @@ button { cursor: pointer; }
 /* ── Navigasi ── */
 nav { display: flex; gap: 6px; }
 nav button { border: 0; background: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 999px; color: var(--muted); font-weight: 600; text-align: left; min-height: 44px; white-space: nowrap; }
-nav button i { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font: 700 12px var(--font-d); font-style: normal; color: var(--accent); flex: none; }
+nav button i { width: 30px; height: 30px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-style: normal; color: var(--accent); flex: none; }
 nav button.on { background: var(--soft); color: var(--ink); }
 nav button.on i { background: var(--accent); color: var(--on-accent); }
 @media (max-width: 899px) {
@@ -200,3 +200,23 @@ label.f { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var
 @media (min-width: 900px) { .toast { bottom: 28px; } }
 @media (prefers-reduced-motion: no-preference) { .card, .prod { transition: transform .15s; } .prod:hover { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .spin, .busy { animation-duration: 2.4s; } }
+
+/* ── Ikon ── */
+.ic { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -3px; }
+nav button i .ic { width: 17px; height: 17px; vertical-align: 0; }
+.btn .ic { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.sheet h3 .ic { width: 20px; height: 20px; margin-right: 6px; color: var(--accent); }
+.pagehead { display: flex; align-items: center; gap: 14px; }
+.pagehead .phi { width: 46px; height: 46px; border-radius: 16px; background: var(--soft); color: var(--accent); display: grid; place-items: center; flex: none; border: 1px solid var(--line); }
+.pagehead .phi .ic { width: 24px; height: 24px; vertical-align: 0; }
+/* ── Formulir produk: saran kategori ── */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chipb { border: 1px solid var(--line); background: var(--soft); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 600; min-height: 30px; }
+.chipb:hover { border-color: var(--accent); color: var(--accent); }
+tr.dim td { opacity: .6; }
+td.acts { white-space: nowrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.btn.ibn { padding: 0; width: 36px; min-height: 36px; display: inline-grid; place-items: center; }
+.btn.ibn .ic { margin: 0; width: 18px; height: 18px; }
+.langkah { margin: 8px 0 0; padding-left: 20px; line-height: 1.7; }
+#installBtn svg { width: 20px; height: 20px; }

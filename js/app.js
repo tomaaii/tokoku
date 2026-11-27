@@ -20,7 +20,7 @@ const S = {
   token: null, user: null, perms: {}, isAdmin: false, settings: {}, headers: {}, barang: [], suplier: [], today: '',
   maxDiskon: 0, stokMinus: false, view: 'dashboard', q: '', cart: [], discType: 'pct', discVal: '', metode: 'tunai', pay: '',
   recv: { sup: '', nota: '', tanggal: '', rows: [] }, lap: { tab: 'jual', from: '', to: '', q: '', kasir: '', data: null },
-  hppRange: { from: '', to: '' }, invQ: '', invF: '', dbQ: '', editId: '', log: { retur: [], rusak: [] }, users: [], promos: []
+  hppRange: { from: '', to: '' }, invQ: '', invF: '', dbQ: '', dbF: 'act', editId: '', log: { retur: [], rusak: [] }, users: [], promos: []
 };
 
 let busyN = 0;
@@ -246,7 +246,7 @@ function showLogin() {
 function resetState() {
   S.cart = []; S.discVal = ''; S.pay = ''; S.metode = 'tunai'; S.q = ''; S.editId = ''; S.users = []; S.promos = [];
   S.log = { retur: [], rusak: [] }; S.recv = { sup: '', nota: '', tanggal: '', rows: [] };
-  S.lap = { tab: 'jual', from: '', to: '', q: '', kasir: '', data: null }; S.hppRange = { from: '', to: '' }; S.invQ = ''; S.invF = ''; S.dbQ = '';
+  S.lap = { tab: 'jual', from: '', to: '', q: '', kasir: '', data: null }; S.hppRange = { from: '', to: '' }; S.invQ = ''; S.invF = ''; S.dbQ = ''; S.dbF = 'act';
 }
 function endSession(msg) {
   S.token = null; saveToken(null); resetState(); showLogin();
@@ -341,6 +341,27 @@ window.addEventListener('error', ev => {
 // ════════════════════════════════════════════════════════
 // BAGIAN 3: NAVIGASI SPA
 // ════════════════════════════════════════════════════════
+// ── Ikon (SVG garis, gaya seragam) ──
+const ICONS = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  kasir: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+  terima: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  retur: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  rusak: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  inventori: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  promo: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+  laporan: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  hpp: '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/><line x1="16" x2="16" y1="14" y2="18"/>',
+  pengaturan: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  pensil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  hapus: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  aktif: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="m9 12 2 2 4-4"/>',
+  barcode: '<path d="M3 5v14M8 5v14M12 5v14M17 5v14M21 5v14"/>',
+  tambah: '<path d="M5 12h14"/><path d="M12 5v14"/>'
+};
+const ico = (k, cls) => '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[k] || '') + '</svg>';
+
 const NAV = [['dashboard', 'Dashboard', 'D'], ['kasir', 'Kasir', 'K'], ['terima', 'Terima', 'T'], ['retur', 'Retur', 'R'], ['rusak', 'Rusak', 'X'],
   ['inventori', 'Inventori', 'I'], ['database', 'Database', 'B'], ['promo', 'Promo', 'P'], ['laporan', 'Laporan', 'L'], ['hpp', 'HPP', 'H'], ['pengaturan', 'Atur', 'A']];
 
@@ -355,13 +376,13 @@ function allowed(k) {
 }
 function buildNav() {
   $('#nav').innerHTML = NAV.filter(n => allowed(n[0])).map(n =>
-    '<button class="' + (S.view === n[0] ? 'on' : '') + '" onclick="go(\'' + n[0] + '\')" aria-label="' + n[1] + '"><i>' + n[2] + '</i>' + n[1] + '</button>').join('');
+    '<button class="' + (S.view === n[0] ? 'on' : '') + '" onclick="go(\'' + n[0] + '\')" aria-label="' + n[1] + '"><i>' + ico(n[0]) + '</i>' + n[1] + '</button>').join('');
 }
 function go(v) { if (!allowed(v)) return; S.view = v; buildNav(); render(); window.scrollTo({ top: 0 }); }
 
 function head(k) {
   const h = S.headers[k] || { judul: k, subjudul: '' };
-  return '<div class="pagehead"><h2>' + esc(h.judul) + '</h2><p>' + esc(h.subjudul) + '</p></div>';
+  return '<div class="pagehead"><span class="phi">' + ico(k) + '</span><div><h2>' + esc(h.judul) + '</h2><p>' + esc(h.subjudul) + '</p></div></div>';
 }
 
 let renderId = 0;
@@ -637,45 +658,87 @@ function invRows() {
   const q = S.invQ.toLowerCase(), f = S.invF;
   return S.barang.filter(b => b.aktif && (!q || b.nama.toLowerCase().includes(q) || b.kode.toLowerCase().includes(q)) && (!f || (f === 'low' && b.stok > 0 && b.stok <= b.stok_min) || (f === 'out' && b.stok <= 0) || (f === 'ok' && b.stok > b.stok_min)))
     .map(b => '<tr><td>' + esc(b.nama) + '</td><td>' + esc(b.kode) + '</td><td>' + esc(b.kategori) + '</td><td class="r">' + b.stok + ' ' + esc(b.satuan) + '</td><td class="r">' + b.stok_min + '</td><td>' + stokPill(b) + '</td>' +
-      (S.isAdmin ? '<td><input class="in s" type="number" min="0" value="' + b.stok + '" style="width:90px" onchange="adjStock(\'' + b.id + '\',this.value)" aria-label="Koreksi stok ' + esc(b.nama) + '"></td>' : '') + '</tr>').join('') ||
-    '<tr><td colspan="7" class="empty">Tidak ada barang</td></tr>';
+      (S.isAdmin ? '<td><input class="in s" type="number" min="0" value="' + b.stok + '" style="width:90px" onchange="adjStock(\'' + b.id + '\',this.value)" aria-label="Koreksi stok ' + esc(b.nama) + '"></td>' +
+        '<td><button class="btn bad sm" onclick="askDelete(\'' + b.id + '\')" aria-label="Hapus ' + esc(b.nama) + '">' + ico('hapus') + 'Hapus</button></td>' : '') + '</tr>').join('') ||
+    '<tr><td colspan="8" class="empty">Tidak ada barang</td></tr>';
 }
 VIEWS.inventori = () => head('inventori') + '<div class="card"><div class="row"><label class="f">Cari<input class="in" value="' + esc(S.invQ) + '" placeholder="Scan barcode atau ketik nama" oninput="S.invQ=this.value;$(\'#ib\').innerHTML=invRows()"></label>' +
   '<label class="f">Status stok<select class="sel" onchange="S.invF=this.value;$(\'#ib\').innerHTML=invRows()"><option value="">Semua</option><option value="ok"' + (S.invF === 'ok' ? ' selected' : '') + '>Aman</option><option value="low"' + (S.invF === 'low' ? ' selected' : '') + '>Menipis</option><option value="out"' + (S.invF === 'out' ? ' selected' : '') + '>Habis</option></select></label></div>' +
   (S.isAdmin ? '' : '<div class="note" style="margin-top:10px">Akun staff hanya dapat melihat stok.</div>') +
-  '<div class="tw" style="margin-top:12px"><table><thead><tr><th>Barang</th><th>Barcode</th><th>Kategori</th><th class="r">Stok</th><th class="r">Minimum</th><th>Status</th>' + (S.isAdmin ? '<th>Koreksi stok</th>' : '') + '</tr></thead><tbody id="ib">' + invRows() + '</tbody></table></div></div>';
+  '<div class="tw" style="margin-top:12px"><table><thead><tr><th>Barang</th><th>Barcode</th><th>Kategori</th><th class="r">Stok</th><th class="r">Minimum</th><th>Status</th>' + (S.isAdmin ? '<th>Koreksi stok</th><th></th>' : '') + '</tr></thead><tbody id="ib">' + invRows() + '</tbody></table></div></div>';
 const adjStock = safe(async (id, v) => {
   const r = await call('apiAdjustStock', id, v, 'Stok opname');
   S.barang = r.barang; toast('Stok dikoreksi dan tercatat di mutasi.'); $('#ib').innerHTML = invRows();
 });
 
+function askDelete(id) {
+  const b = bid(id); if (!b) return;
+  openModal('<h3>' + ico('hapus') + ' Hapus barang</h3><p><b>' + esc(b.nama) + '</b> (stok ' + b.stok + ' ' + esc(b.satuan) + ') akan disembunyikan dari inventori, kasir, dan semua menu.' +
+    ' Riwayat transaksinya tetap utuh. ' + (S.user.peran === 'super' ? 'Anda dapat mengaktifkannya lagi dari menu Database.' : 'Hanya Super Admin yang dapat mengaktifkannya kembali.') + '</p>' +
+    '<label class="f">Alasan (opsional)<input class="in" id="dxa" maxlength="120" placeholder="Mis. produk tidak dijual lagi"></label>' +
+    '<div class="row" style="margin-top:14px"><button class="btn alt" onclick="closeModal()">Batal</button><button class="btn bad" onclick="doDelete(\'' + id + '\')">' + ico('hapus') + 'Ya, hapus</button></div>');
+}
+const doDelete = safe(async id => {
+  const r = await call('apiDeleteBarang', id, $('#dxa').value);
+  S.barang = r.barang; closeModal(); toast('Barang dihapus. Tercatat di laporan Hapus & aktivasi.'); render();
+});
+function askActivate(id) {
+  const b = bid(id); if (!b) return;
+  openModal('<h3>' + ico('aktif') + ' Aktifkan kembali</h3><p><b>' + esc(b.nama) + '</b> akan muncul lagi di inventori dan kasir.</p>' +
+    '<label class="f">Alasan (opsional)<input class="in" id="dxa" maxlength="120" placeholder="Mis. produk dijual kembali"></label>' +
+    '<div class="row" style="margin-top:14px"><button class="btn alt" onclick="closeModal()">Batal</button><button class="btn" onclick="doActivate(\'' + id + '\')">' + ico('aktif') + 'Aktifkan</button></div>');
+}
+const doActivate = safe(async id => {
+  const r = await call('apiActivateBarang', id, $('#dxa').value);
+  S.barang = r.barang; closeModal(); toast('Barang diaktifkan kembali.'); render();
+});
+
 function dbRows() {
-  const q = S.dbQ.toLowerCase();
-  return S.barang.filter(b => !q || b.nama.toLowerCase().includes(q) || b.kode.includes(q)).map(b =>
-    '<tr><td>' + esc(b.kode) + '</td><td>' + esc(b.nama) + '</td><td>' + esc(b.kategori) + '</td><td>' + esc(b.satuan) + '</td><td class="r">' + rp(b.harga_normal) + '</td><td class="r">' + b.stok_min + '</td><td>' + (b.aktif ? '<span class="pill ok">Aktif</span>' : '<span class="pill out">Nonaktif</span>') + '</td><td><button class="btn alt sm" onclick="editBarang(\'' + b.id + '\')">Ubah</button> <button class="btn alt sm" onclick="showBarcode(\'' + b.id + '\')">Barcode</button></td></tr>').join('');
+  const q = S.dbQ.toLowerCase(), f = S.dbF;
+  return S.barang.filter(b => (!q || b.nama.toLowerCase().includes(q) || b.kode.includes(q)) && (f === 'all' || (f === 'del' ? !b.aktif : b.aktif))).map(b =>
+    '<tr' + (b.aktif ? '' : ' class="dim"') + '><td>' + esc(b.kode) + '</td><td>' + esc(b.nama) + '</td><td>' + esc(b.kategori) + '</td><td>' + esc(b.satuan) + '</td><td class="r">' + rp(b.harga_normal) + '</td><td class="r">' + b.stok_min + '</td><td>' + (b.aktif ? '<span class="pill ok">Aktif</span>' : '<span class="pill out">Dihapus</span>') + '</td>' +
+    '<td class="acts"><button class="btn alt sm ibn" title="Ubah" onclick="openBarangForm(\'' + b.id + '\')">' + ico('pensil') + '<span class="sr">Ubah</span></button> <button class="btn alt sm ibn" title="Barcode" onclick="showBarcode(\'' + b.id + '\')">' + ico('barcode') + '<span class="sr">Barcode</span></button> ' +
+    (b.aktif ? '<button class="btn bad sm ibn" title="Hapus" onclick="askDelete(\'' + b.id + '\')">' + ico('hapus') + '<span class="sr">Hapus</span></button>'
+      : (S.user.peran === 'super' ? '<button class="btn sm ibn" title="Aktifkan kembali" onclick="askActivate(\'' + b.id + '\')">' + ico('aktif') + '<span class="sr">Aktifkan</span></button>' : '<small style="color:var(--muted)">Menunggu owner</small>')) + '</td></tr>').join('') ||
+    '<tr><td colspan="8" class="empty">Tidak ada barang</td></tr>';
+}
+const uniq = k => [...new Set(S.barang.map(b => String(b[k] || '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'id'));
+/** Formulir tambah / ubah produk (jendela) — kategori & satuan otomatis menyarankan yang sudah pernah dipakai */
+function openBarangForm(id) {
+  S.editId = id || '';
+  const b = id ? bid(id) : null, v = k => esc(b ? b[k] : '');
+  const kats = uniq('kategori'), sats = uniq('satuan');
+  openModal('<h3>' + ico(b ? 'pensil' : 'tambah') + (b ? ' Ubah produk' : ' Tambah produk baru') + '</h3><div class="row">' +
+    '<label class="f">Nama produk<input class="in" id="dn" value="' + v('nama') + '" autocomplete="off"></label>' +
+    '<label class="f">Barcode (kosong = dibuat otomatis)<input class="in" id="dk" value="' + v('kode') + '" placeholder="Scan dari kemasan" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();$(\'#dc\').focus()}"></label>' +
+    '<label class="f" style="grid-column:1/-1">Kategori<input class="in" id="dc" list="dlKat" value="' + v('kategori') + '" placeholder="Pilih atau ketik kategori baru" autocomplete="off">' +
+      '<datalist id="dlKat">' + kats.map(k => '<option value="' + esc(k) + '"></option>').join('') + '</datalist>' +
+      (kats.length ? '<span class="chips">' + kats.map(k => '<button type="button" class="chipb" onclick="$(\'#dc\').value=this.textContent">' + esc(k) + '</button>').join('') + '</span>' : '') + '</label>' +
+    '<label class="f">Satuan<input class="in" id="du" list="dlSat" value="' + (b ? v('satuan') : 'pcs') + '" autocomplete="off"><datalist id="dlSat">' + sats.map(k => '<option value="' + esc(k) + '"></option>').join('') + '</datalist></label>' +
+    '<label class="f">Harga normal<input class="in" id="dp" type="number" min="1" value="' + v('harga_normal') + '"></label>' +
+    '<label class="f">Stok minimum<input class="in" id="dm" type="number" min="0" value="' + (b ? b.stok_min : 5) + '"></label>' +
+    (b ? '' : '<label class="f">HPP awal<input class="in" id="dh" type="number" min="0" placeholder="0"></label><label class="f">Stok awal<input class="in" id="ds" type="number" min="0" placeholder="0"></label>') +
+    '<label class="f">Foto (opsional)<input class="in" id="df" type="file" accept="image/*"></label></div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn alt" onclick="closeModal()">Batal</button><button class="btn" onclick="saveBarang()">' + ico(b ? 'pensil' : 'tambah') + (b ? 'Simpan perubahan' : 'Tambah produk') + '</button></div>', true);
+  if (!b) setTimeout(() => { const el = $('#dn'); if (el) el.focus(); }, 50);
 }
 VIEWS.database = () => {
-  const b = S.editId ? bid(S.editId) : null, v = k => esc(b ? b[k] : '');
-  return head('database') + '<div class="card"><h3>' + (b ? 'Ubah barang' : 'Tambah barang baru') + '</h3><div class="row"><label class="f">Nama<input class="in" id="dn" value="' + v('nama') + '"></label><label class="f">Barcode (kosong = dibuat otomatis)<input class="in" id="dk" value="' + v('kode') + '" placeholder="Scan dari kemasan" onkeydown="if(event.key===\'Enter\'){event.preventDefault();$(\'#dc\').focus()}"></label>' +
-    '<label class="f">Kategori<input class="in" id="dc" value="' + (b ? v('kategori') : 'Sembako') + '"></label><label class="f">Satuan<input class="in" id="du" value="' + (b ? v('satuan') : 'pcs') + '"></label>' +
-    '<label class="f">Harga normal<input class="in" id="dp" type="number" min="1" value="' + v('harga_normal') + '"></label><label class="f">Stok minimum<input class="in" id="dm" type="number" min="0" value="' + (b ? b.stok_min : 5) + '"></label>' +
-    (b ? '<label class="f">Status<select class="sel" id="da"><option value="1"' + (b.aktif ? ' selected' : '') + '>Aktif</option><option value="0"' + (!b.aktif ? ' selected' : '') + '>Nonaktif</option></select></label>' :
-      '<label class="f">HPP awal<input class="in" id="dh" type="number" min="0" placeholder="0"></label><label class="f">Stok awal<input class="in" id="ds" type="number" min="0" placeholder="0"></label>') +
-    '<label class="f">Foto (opsional)<input class="in" id="df" type="file" accept="image/*"></label></div><div class="row" style="margin-top:12px"><button class="btn fit" onclick="saveBarang()">' + (b ? 'Simpan perubahan' : 'Tambah barang') + '</button>' + (b ? '<button class="btn alt fit" onclick="S.editId=\'\';render()">Batal</button>' : '') + '</div>' +
-    '<p style="color:var(--muted);margin:10px 0 0">Barang yang sudah punya riwayat tidak dihapus, cukup dinonaktifkan.</p></div>' +
-    '<div class="card" style="margin-top:14px"><div class="row"><label class="f">Cari nama atau barcode<input class="in" value="' + esc(S.dbQ) + '" oninput="S.dbQ=this.value;$(\'#db\').innerHTML=dbRows()"></label></div><div class="tw" style="margin-top:12px"><table><thead><tr><th>Barcode</th><th>Nama</th><th>Kategori</th><th>Satuan</th><th class="r">Harga normal</th><th class="r">Min</th><th>Status</th><th></th></tr></thead><tbody id="db">' + dbRows() + '</tbody></table></div></div>' +
+  return head('database') + '<div class="card"><div class="row"><label class="f">Cari nama atau barcode<input class="in" value="' + esc(S.dbQ) + '" oninput="S.dbQ=this.value;$(\'#db\').innerHTML=dbRows()"></label>' +
+    '<label class="f">Tampilkan<select class="sel" onchange="S.dbF=this.value;$(\'#db\').innerHTML=dbRows()"><option value="act"' + (S.dbF === 'act' ? ' selected' : '') + '>Produk aktif</option><option value="del"' + (S.dbF === 'del' ? ' selected' : '') + '>Produk dihapus</option><option value="all"' + (S.dbF === 'all' ? ' selected' : '') + '>Semua</option></select></label>' +
+    '<button class="btn fit" onclick="openBarangForm()">' + ico('pensil') + 'Tambah produk</button></div>' +
+    '<p style="color:var(--muted);margin:10px 0 0">Produk yang dihapus disembunyikan dari semua menu dan hanya dapat diaktifkan kembali oleh Super Admin. Riwayat transaksi tidak pernah hilang.</p>' +
+    '<div class="tw" style="margin-top:12px"><table><thead><tr><th>Barcode</th><th>Nama</th><th>Kategori</th><th>Satuan</th><th class="r">Harga normal</th><th class="r">Min</th><th>Status</th><th></th></tr></thead><tbody id="db">' + dbRows() + '</tbody></table></div></div>' +
     '<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Impor massal</h3><p style="color:var(--muted);margin-top:0">Tempel dari Google Sheets atau CSV. Urutan kolom: kode, nama, kategori, satuan, harga normal, HPP, stok, stok minimum. Baris judul boleh disertakan.</p><textarea class="in" id="imp" placeholder="899012345\tGula Merah\tSembako\tkg\t18000\t15000\t10\t5"></textarea><div class="row" style="margin-top:10px"><button class="btn fit" onclick="importBarang()">Impor</button></div></div>' +
     '<div class="card"><h3>Suplier</h3>' + S.suplier.map(s => '<div class="sw"><span>' + esc(s.nama) + '<br><small style="color:var(--muted)">' + esc(s.kontak) + '</small></span></div>').join('') +
     '<div class="row" style="margin-top:10px"><label class="f">Nama suplier<input class="in" id="sn"></label><label class="f">Kontak<input class="in" id="sk"></label><button class="btn fit" onclick="saveSuplier()">Tambah</button></div></div></div>';
 };
-function editBarang(id) { S.editId = id; render(); window.scrollTo({ top: 0 }); }
 const saveBarang = safe(async () => {
   const foto = await uploadFrom('df', 'barang');
   const d = { id: S.editId || undefined, nama: $('#dn').value, kode: $('#dk').value, kategori: $('#dc').value, satuan: $('#du').value, harga_normal: $('#dp').value, stok_min: $('#dm').value };
-  if (S.editId) d.aktif = $('#da').value === '1'; else { d.hpp = $('#dh').value; d.stok = $('#ds').value; }
+  if (!S.editId) { d.hpp = $('#dh').value; d.stok = $('#ds').value; }
   if (foto) d.foto_url = foto;
   const r = await call('apiSaveBarang', d);
-  S.barang = r.barang; S.editId = ''; toast('Data barang tersimpan.'); render();
+  S.barang = r.barang; S.editId = ''; closeModal(); toast('Data produk tersimpan.'); render();
 });
 const importBarang = safe(async () => {
   const txt = $('#imp').value.trim();
@@ -726,12 +789,14 @@ const COLS = {
   retur: [['tanggal', 'Tanggal', 'd'], ['jenis', 'Jenis'], ['nama', 'Barang'], ['qty', 'Qty', 'n', 1], ['nilai', 'Nilai', 'rp', 1], ['alasan', 'Alasan'], ['foto_url', 'Foto', 'img']],
   rusak: [['tanggal', 'Tanggal', 'd'], ['nama', 'Barang'], ['penyebab', 'Penyebab'], ['qty', 'Qty', 'n', 1], ['kerugian', 'Kerugian', 'rp', 1], ['catatan', 'Catatan'], ['foto_url', 'Foto', 'img'], ['oleh', 'Oleh']],
   stok: [['nama', 'Barang'], ['kode', 'Barcode'], ['kategori', 'Kategori'], ['stok', 'Stok', 'n', 1], ['satuan', 'Satuan'], ['hpp', 'HPP', 'rp'], ['nilai', 'Nilai stok', 'rp', 1]],
+  barangLog: [['waktu', 'Waktu'], ['aksi', 'Aksi', 'pill'], ['nama', 'Barang'], ['kode', 'Barcode'], ['stok', 'Stok saat itu', 'n'], ['alasan', 'Alasan'], ['oleh', 'Oleh']],
   mutasi: [['waktu', 'Waktu'], ['nama', 'Barang'], ['jenis', 'Jenis'], ['qty', 'Qty', 'n'], ['stok_sesudah', 'Stok sesudah', 'n'], ['referensi', 'Referensi']]
 };
 function cell(c, v) {
   if (c[2] === 'rp') return '<td class="r">' + rp(v) + '</td>';
   if (c[2] === 'n') return '<td class="r">' + num(v) + '</td>';
   if (c[2] === 'd') return '<td>' + fmtD(v) + '</td>';
+  if (c[2] === 'pill') return '<td><span class="pill ' + (v === 'Dihapus' ? 'out' : 'ok') + '">' + esc(v) + '</span></td>';
   if (c[2] === 'img') return '<td>' + thumb(v) + '</td>';
   return '<td>' + esc(v) + '</td>';
 }
@@ -749,7 +814,7 @@ function refreshLapTable() { $('#lt').innerHTML = lapTable(); }
 VIEWS.laporan = async () => {
   const L = S.lap, r = await call('apiReport', L.tab, L.from, L.to);
   L.data = r.rows;
-  const tabs = [['jual', 'Penjualan'], ['terjual', 'Barang terjual'], ['terima', 'Penerimaan'], ['retur', 'Retur'], ['rusak', 'Barang rusak'], ['stok', 'Posisi stok'], ['mutasi', 'Mutasi stok']];
+  const tabs = [['jual', 'Penjualan'], ['terjual', 'Barang terjual'], ['terima', 'Penerimaan'], ['retur', 'Retur'], ['rusak', 'Barang rusak'], ['stok', 'Posisi stok'], ['mutasi', 'Mutasi stok'], ['barangLog', 'Hapus & aktivasi']];
   const kasirs = [...new Set((L.data || []).map(x => x.kasir).filter(Boolean))];
   return head('laporan') + '<div class="card"><div class="row"><label class="f">Dari tanggal<input class="in" type="date" value="' + L.from + '" onchange="S.lap.from=this.value;render()"></label><label class="f">Sampai tanggal<input class="in" type="date" value="' + L.to + '" onchange="S.lap.to=this.value;render()"></label>' +
     '<label class="f">Cari<input class="in" value="' + esc(L.q) + '" placeholder="Kata kunci" oninput="S.lap.q=this.value;refreshLapTable()"></label>' +
@@ -852,3 +917,31 @@ let booted = false;
 function bootOnce() { if (booted) return; booted = true; boot(); }
 document.addEventListener('DOMContentLoaded', bootOnce);
 if (document.readyState !== 'loading') bootOnce();
+
+// ════════════════════════════════════════════════════════
+// PWA: pasang ke layar utama (Android/Chrome) + service worker
+// ════════════════════════════════════════════════════════
+let tundaPasang = null;
+const sudahTerpasang = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+function tampilTombolPasang() {
+  const tampil = !sudahTerpasang();
+  ['installBtn', 'installBtn2'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = !tampil; });
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); tundaPasang = e; tampilTombolPasang(); });
+window.addEventListener('appinstalled', () => { tundaPasang = null; tampilTombolPasang(); toast('TOKOKU terpasang di layar utama.'); });
+async function pasangAplikasi() {
+  if (tundaPasang) {
+    tundaPasang.prompt();
+    try { await tundaPasang.userChoice; } catch (e) { /* abaikan */ }
+    tundaPasang = null; return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  openModal('<h3>Pasang di layar utama</h3>' + (ios
+    ? '<ol class="langkah"><li>Buka alamat ini di <b>Safari</b>.</li><li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li><li>Pilih <b>Tambah ke Layar Utama</b>, lalu <b>Tambah</b>.</li></ol>'
+    : '<ol class="langkah"><li>Buka alamat ini di <b>Chrome</b> (Android).</li><li>Ketuk menu <b>⋮</b> di pojok kanan atas.</li><li>Pilih <b>Pasang aplikasi</b> atau <b>Tambahkan ke layar utama</b>.</li></ol><p style="color:var(--muted)">Jika pilihannya tidak muncul, muat ulang halaman sekali lalu coba lagi.</p>') +
+    '<div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal()">Mengerti</button></div>');
+}
+tampilTombolPasang();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* PWA opsional */ }); });
+}

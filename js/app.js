@@ -53,7 +53,7 @@ function call(fn, ...args) {
   busy(1);
   return rpc(fn, needsToken ? [S.token, ...args] : args).then(res => {
     busy(-1);
-    if (res && res.success) { if (!WRITE_FREE.test(fn)) for (const k in DC) delete DC[k]; return res.data; }
+    if (res && res.success) { if (!WRITE_FREE.test(fn)) { for (const k in DC) delete DC[k]; schedulePrime(1200); } return res.data; }
     if (res && res.code === 'AUTH' && S.token) { endSession(res.message); }
     else toast((res && res.message) || 'Terjadi kesalahan.', 'bad');
     throw { handled: true, res };
@@ -98,6 +98,26 @@ function callC(fn, ...args) {
     }).catch(() => {});
   }
   return Promise.resolve(hit.d);
+}
+/** Muat data menu berat lebih awal (diam-diam, satu per satu) agar saat menu dibuka datanya sudah siap */
+let primeT = 0, primeRun = false;
+function schedulePrime(ms) { clearTimeout(primeT); primeT = setTimeout(prime, ms || 600); }
+async function prime() {
+  if (primeRun || !S.token || !S.isAdmin) return;
+  primeRun = true;
+  const t = S.today, L = S.lap, H = S.hppRange;
+  const jobs = [['apiDashboard', []], ['apiReport', [L.tab, L.from, L.to]], ['apiReport', ['terima', addDays(t, -30), t]], ['apiReport', ['retur', addDays(t, -30), t]], ['apiReport', ['rusak', addDays(t, -30), t]],
+    ['apiHpp', [H.from, H.to]], ['apiPromoList', []]];
+  if (S.user && S.user.peran === 'super') jobs.push(['apiUsers', []]);
+  try {
+    for (const j of jobs) {
+      if (!S.token) break;
+      const k = j[0] + JSON.stringify(j[1]);
+      if (DC[k]) continue;
+      try { const d = await bgCall(j[0], j[1]); DC[k] = { d: d, s: JSON.stringify(d) }; } catch (e) { /* lewati */ }
+      await new Promise(r => setTimeout(r, 150));
+    }
+  } finally { primeRun = false; }
 }
 function softRender() {
   const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
@@ -317,7 +337,7 @@ function showApp() {
   $('#userChip').textContent = S.user.nama + ' · ' + PERAN[S.user.peran];
   const first = ['dashboard', 'kasir', 'terima', 'retur', 'rusak', 'inventori', 'pengaturan'].filter(allowed)[0];
   S.view = allowed(S.view) ? S.view : first;
-  buildNav(); render();
+  buildNav(); render(); schedulePrime(800);
 }
 function showLogin() {
   $('#app').hidden = true; $('#login').hidden = false; $('#boot').hidden = true; $('#overlay').innerHTML = '';
@@ -413,6 +433,7 @@ async function refreshInBackground(force) {
   finally { refreshing = false; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshInBackground(); });
+setInterval(() => { if (!document.hidden && S.token) refreshInBackground(true); }, 45000);   // juga mendeteksi bila akun dipakai di perangkat lain
 // Galat tak terduga saat memuat: tampilkan layar masuk beserta pesannya, bukan layar memuat selamanya
 window.addEventListener('error', ev => {
   const b = document.getElementById('boot');

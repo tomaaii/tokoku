@@ -125,7 +125,7 @@ nav button.on i { background: var(--accent); color: var(--on-accent); }
 .kpi.warnk b { color: var(--warn); }
 
 /* ── Tabel & formulir ── */
-.tw { overflow-x: auto; border-radius: 14px; }
+.tw { overflow-x: auto; border-radius: 14px; position: relative; }
 table { border-collapse: collapse; width: 100%; min-width: 520px; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--soft); position: sticky; top: 0; }
@@ -279,3 +279,5 @@ nav button span { display: block; }
 }
 .btn.ld { position: relative; opacity: .75; pointer-events: none; }
 .btn.ld::after { content: ""; width: 14px; height: 14px; margin-left: 8px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; display: inline-block; vertical-align: -2px; animation: spin .7s linear infinite; }
+
+html, body { overflow-x: clip; max-width: 100%; }

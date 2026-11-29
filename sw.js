@@ -2,7 +2,7 @@
  * Hanya menyimpan berkas tampilan (index, css, js, ikon) agar aplikasi cepat terbuka dan bisa dipasang.
  * Data (panggilan ke Google Apps Script) TIDAK PERNAH disimpan: selalu langsung ke server.
  * Strategi: jaringan dulu, cadangan dari simpanan — jadi pembaruan di GitHub langsung terpakai. */
-const VERSI = 'tokoku-v3';
+const VERSI = 'tokoku-v4';
 const INTI = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -53,7 +53,7 @@ function call(fn, ...args) {
   busy(1);
   return rpc(fn, needsToken ? [S.token, ...args] : args).then(res => {
     busy(-1);
-    if (res && res.success) return res.data;
+    if (res && res.success) { if (!WRITE_FREE.test(fn)) for (const k in DC) delete DC[k]; return res.data; }
     if (res && res.code === 'AUTH' && S.token) { endSession(res.message); }
     else toast((res && res.message) || 'Terjadi kesalahan.', 'bad');
     throw { handled: true, res };
@@ -68,9 +68,41 @@ function call(fn, ...args) {
 /** Bungkus event handler async: error server sudah ditampilkan, error lain ditampilkan sebagai toast */
 function safe(fn) {
   return async function (...a) {
+    // Tombol yang menekan: nonaktifkan + tampilkan spinner agar terasa responsif dan tidak terkirim dua kali
+    const ev = window.event, btn = ev && ev.currentTarget && ev.currentTarget.tagName === 'BUTTON' ? ev.currentTarget : null;
+    if (btn) { if (btn.disabled) return; btn.disabled = true; btn.classList.add('ld'); }
     try { return await fn.apply(this, a); }
     catch (e) { if (!(e && e.handled)) { console.error(e); toast('Terjadi kesalahan: ' + (e && e.message ? e.message : e), 'bad'); } }
+    finally { if (btn && btn.isConnected) { btn.disabled = false; btn.classList.remove('ld'); } }
   };
+}
+
+// ── Cache data tampilan (stale-while-revalidate): menu yang pernah dibuka tampil seketika,
+//    lalu disegarkan diam-diam di latar belakang dan hanya digambar ulang bila datanya berubah ──
+const DC = {}; let skipBg = false;
+const WRITE_FREE = /^(apiDashboard|apiReport|apiHpp|apiPromoList|apiUsers|apiBootstrap|apiPublicInfo|apiStrukPdf)$/;
+async function bgCall(fn, args) {
+  const res = await rpc(fn, [S.token, ...args]);
+  if (res && res.success) return res.data;
+  if (res && res.code === 'AUTH' && S.token) endSession(res.message);
+  throw { handled: true };
+}
+function callC(fn, ...args) {
+  const k = fn + JSON.stringify(args), hit = DC[k], view = S.view;
+  if (!hit) return call(fn, ...args).then(d => { DC[k] = { d: d, s: JSON.stringify(d) }; return d; });
+  if (!skipBg) {
+    bgCall(fn, args).then(d => {
+      const j = JSON.stringify(d), changed = j !== hit.s;
+      DC[k] = { d: d, s: j };
+      if (changed && S.view === view && S.token) softRender();
+    }).catch(() => {});
+  }
+  return Promise.resolve(hit.d);
+}
+function softRender() {
+  const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+  if (typing || $('#overlay').innerHTML.trim()) return;
+  skipBg = true; render(true); skipBg = false;
 }
 
 // ── Tema cerah/gelap + latar warna (gradasi) ──
@@ -437,15 +469,20 @@ function head(k) {
 }
 
 let renderId = 0;
-async function render() {
-  const my = ++renderId;
-  $('#main').innerHTML = '<div class="skel"><i></i><i></i><i></i></div>';
+async function render(soft) {
+  const my = ++renderId, main = $('#main');
+  // Skeleton hanya muncul bila data belum siap setelah 120 md; menu berdata lokal/cache tampil tanpa kedip
+  const sk = setTimeout(() => { if (my === renderId) main.innerHTML = '<div class="skel"><i></i><i></i><i></i></div>'; }, 120);
   try {
     const html = await VIEWS[S.view]();
+    clearTimeout(sk);
     if (my !== renderId) return;
-    $('#main').innerHTML = html;
+    const y = soft ? window.scrollY : 0;
+    main.innerHTML = html;
+    if (soft) window.scrollTo({ top: y }); else { main.classList.remove('fx'); void main.offsetWidth; main.classList.add('fx'); }
     if (AFTER[S.view]) AFTER[S.view]();
   } catch (e) {
+    clearTimeout(sk);
     if (my !== renderId) return;
     if (!(e && e.handled)) console.error(e);
     $('#main').innerHTML = '<div class="card empty">Data belum bisa dimuat.<br><br><button class="btn" onclick="render()">Coba lagi</button></div>';
@@ -481,7 +518,7 @@ function chartOmzet(seri) {
 }
 
 VIEWS.dashboard = async () => {
-  const d = await call('apiDashboard');
+  const d = await callC('apiDashboard');
   const m2 = d.terlaris[0] ? d.terlaris[0].qty : 1;
   return '<section class="hero"><h1>Warung tercatat rapi, laba terpantau</h1><p>Semua penjualan, barang masuk, retur, dan barang rusak masuk ke satu tempat.</p>' + TREES + '</section>' +
     '<form class="search float" onsubmit="return dashSearch(event)"><input id="gs" placeholder="Cari barang, lalu buka di Kasir…" aria-label="Cari barang"><button class="btn" type="submit">Cari</button></form>' +
@@ -545,18 +582,27 @@ function linesHtml() {
   return '<h3>' + ico('kasir') + ' Daftar belanja' + (n ? ' <span class="pill ok" style="vertical-align:2px">' + n + ' item</span>' : '') + '</h3>' +
     (rows || '<div class="kempty">' + ico('cari') + '<b>Belum ada barang</b><span>Ketik nama atau scan barcode di kotak pencarian untuk menambah belanjaan.</span></div>');
 }
+const overNote = c => c.over ? '<div class="note" style="margin-top:8px">Diskon maksimal ' + S.maxDiskon + '% untuk akun Anda.</div>' : '';
+/** Saat mengetik nominal/diskon: ubah angka-angka saja, kolom isian TIDAK dibuat ulang sehingga kursor tidak loncat */
+function updSum() {
+  const c = cartCalc(), tunai = S.metode === 'tunai', pay = tunai ? Number(S.pay) || 0 : c.total, set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  set('s_sub', rp(c.sub)); set('s_ld', '- ' + rp(c.lineDisc)); set('s_disc', '- ' + rp(c.disc)); set('s_tot', rp(c.total));
+  set('s_kem', pay >= c.total && c.total > 0 ? rp(pay - c.total) : '-');
+  const o = document.getElementById('s_over'); if (o) o.innerHTML = overNote(c);
+  const b = document.getElementById('s_btn'); if (b) b.disabled = !(c.total > 0 && pay >= c.total && !c.over);
+}
 function sumHtml() {
   const c = cartCalc(), canD = !!S.perms.beri_diskon, tunai = S.metode === 'tunai';
   const pay = tunai ? Number(S.pay) || 0 : c.total;
   return '<h3>' + ico('hpp') + ' Pembayaran</h3><div class="row" style="margin-top:10px"><label class="f">Diskon customer<select class="sel" onchange="S.discType=this.value;upd()" ' + (canD ? '' : 'disabled') + '><option value="pct"' + (S.discType === 'pct' ? ' selected' : '') + '>Persen (%)</option><option value="nom"' + (S.discType === 'nom' ? ' selected' : '') + '>Nominal (Rp)</option></select></label>' +
-    '<label class="f">Jumlah<input class="in" id="dv" type="number" min="0" value="' + esc(S.discVal) + '" oninput="S.discVal=this.value;upd(\'dv\')" ' + (canD ? '' : 'disabled') + '></label></div>' +
+    '<label class="f">Jumlah<input class="in" id="dv" type="number" min="0" value="' + esc(S.discVal) + '" oninput="S.discVal=this.value;updSum()" ' + (canD ? '' : 'disabled') + '></label></div>' +
     (canD ? '' : '<div class="note" style="margin-top:8px">Diskon dinonaktifkan oleh Super Admin untuk akun ini.</div>') +
-    (c.over ? '<div class="note" style="margin-top:8px">Diskon maksimal ' + S.maxDiskon + '% untuk akun Anda.</div>' : '') +
-    '<div class="sum"><div><span>Subtotal</span><span>' + rp(c.sub) + '</span></div><div><span>Potongan item</span><span>- ' + rp(c.lineDisc) + '</span></div><div><span>Diskon</span><span>- ' + rp(c.disc) + '</span></div><div class="tot"><span>Total</span><span>' + rp(c.total) + '</span></div></div>' +
+    '<div id="s_over">' + overNote(c) + '</div>' +
+    '<div class="sum"><div><span>Subtotal</span><span id="s_sub">' + rp(c.sub) + '</span></div><div><span>Potongan item</span><span id="s_ld">- ' + rp(c.lineDisc) + '</span></div><div><span>Diskon</span><span id="s_disc">- ' + rp(c.disc) + '</span></div><div class="tot"><span>Total</span><span id="s_tot">' + rp(c.total) + '</span></div></div>' +
     '<div class="row" style="margin-top:10px"><label class="f">Pembayaran<select class="sel" onchange="S.metode=this.value;upd()"><option value="tunai"' + (tunai ? ' selected' : '') + '>Tunai</option><option value="qris"' + (S.metode === 'qris' ? ' selected' : '') + '>QRIS</option><option value="transfer"' + (S.metode === 'transfer' ? ' selected' : '') + '>Transfer</option></select></label>' +
-    '<label class="f">Uang diterima<input class="in" id="py" type="number" min="0" value="' + (tunai ? esc(S.pay) : c.total) + '" ' + (tunai ? '' : 'disabled') + ' placeholder="0" oninput="S.pay=this.value;upd(\'py\')"></label></div>' +
-    '<div class="sum"><div><span>Kembalian</span><b>' + (pay >= c.total && c.total > 0 ? rp(pay - c.total) : '-') + '</b></div></div>' +
-    '<div class="row" style="margin-top:12px"><button class="btn alt" onclick="clearCart()">Kosongkan</button><button class="btn" onclick="checkout()" ' + (c.total > 0 && pay >= c.total && !c.over ? '' : 'disabled') + '>Bayar &amp; Struk</button></div>';
+    '<label class="f">Uang diterima<input class="in" id="py" type="number" min="0" value="' + (tunai ? esc(S.pay) : c.total) + '" ' + (tunai ? '' : 'disabled') + ' placeholder="0" oninput="S.pay=this.value;updSum()"></label></div>' +
+    '<div class="sum"><div><span>Kembalian</span><b id="s_kem">' + (pay >= c.total && c.total > 0 ? rp(pay - c.total) : '-') + '</b></div></div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn alt" onclick="clearCart()">Kosongkan</button><button class="btn" id="s_btn" onclick="checkout()" ' + (c.total > 0 && pay >= c.total && !c.over ? '' : 'disabled') + '>Bayar &amp; Struk</button></div>';
 }
 VIEWS.kasir = () => head('kasir') + '<div class="search" style="margin-bottom:10px"><input id="ks" value="' + esc(S.q) + '" placeholder="Ketik nama barang atau scan barcode, lalu Enter" aria-label="Cari barang" autocomplete="off" oninput="S.q=this.value;showRes()" onkeydown="kasirKey(event)"></div>' +
   '<div class="card res" id="prods"' + (S.q.trim() ? '' : ' hidden') + '>' + prodCards() + '</div>' +
@@ -575,11 +621,11 @@ function kasirKey(e) {
 }
 AFTER.kasir = () => { if (window.matchMedia && matchMedia('(pointer:fine)').matches && $('#ks')) $('#ks').focus(); };
 
-function upd(keep) {
-  const a = keep ? $('#' + keep) : null, pos = a ? a.selectionStart : 0;
+function upd() {
   const L = $('#lines'); if (L) L.innerHTML = linesHtml();
+  const ae = document.activeElement, keep = ae && (ae.id === 'py' || ae.id === 'dv') ? ae.id : '';
+  if (keep) { updSum(); return; }   // sedang mengetik di kolom ringkasan: jangan ganti kolomnya
   $('#cart').innerHTML = sumHtml();
-  if (keep) { const e = $('#' + keep); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch (x) { /* abaikan */ } } }
 }
 function addCart(id) {
   const b = bid(id), l = S.cart.filter(x => x.id === id)[0];
@@ -597,7 +643,7 @@ function qtyCart(id, d) {
 function lineDisc(id, v) {
   const l = S.cart.filter(x => x.id === id)[0]; l.disc = v;
   const t = document.getElementById('lt_' + id), b = bid(id); if (t) t.textContent = rp(b.harga_jual * l.qty - (Number(v) || 0));
-  $('#cart').innerHTML = sumHtml();   // hanya ringkasan; kolom potongan tidak dirender ulang agar fokus ketik tetap
+  updSum();   // hanya angka ringkasan; kolom isian tidak dirender ulang agar fokus ketik tetap
 }
 function clearCart() { S.cart = []; S.discVal = ''; S.pay = ''; S.metode = 'tunai'; render(); }
 
@@ -642,7 +688,7 @@ VIEWS.terima = async () => {
   const tot = R.rows.reduce((a, r) => a + r.qty * r.cost, 0);
   let hist = '';
   if (S.isAdmin) {
-    const h = await call('apiReport', 'terima', addDays(S.today, -30), S.today);
+    const h = await callC('apiReport', 'terima', addDays(S.today, -30), S.today);
     hist = '<div class="card" style="margin-top:14px"><h3>Penerimaan 30 hari terakhir</h3>' +
       tableHtml([['tanggal', 'Tanggal', 'd'], ['suplier', 'Suplier'], ['no_nota', 'Nota'], ['total', 'Total', 'rp'], ['foto_url', 'Foto', 'img']], h.rows.slice(0, 8), false, 'terima') + '</div>';
   }
@@ -675,7 +721,7 @@ const saveRecv = safe(async () => {
 // ════════════════════════════════════════════════════════
 async function histBlock(tab, cols) {
   if (S.isAdmin) {
-    const h = await call('apiReport', tab, addDays(S.today, -30), S.today);
+    const h = await callC('apiReport', tab, addDays(S.today, -30), S.today);
     return tableHtml(cols, h.rows, false, tab);
   }
   const rows = S.log[tab];
@@ -747,8 +793,10 @@ function askDelete(id) {
     '<div class="row" style="margin-top:14px"><button class="btn alt" onclick="closeModal()">Batal</button><button class="btn bad" onclick="doDelete(\'' + id + '\')">' + ico('hapus') + 'Ya, hapus</button></div>');
 }
 const doDelete = safe(async id => {
-  const r = await call('apiDeleteBarang', id, $('#dxa').value);
-  S.barang = r.barang; closeModal(); toast('Barang dihapus. Tercatat di laporan Hapus & aktivasi.'); render();
+  const alasan = $('#dxa').value, b = bid(id);
+  b.aktif = false; closeModal(); render(); toast('Menghapus barang…');   // tampilan langsung berubah, server menyusul
+  try { const r = await call('apiDeleteBarang', id, alasan); S.barang = r.barang; toast('Barang dihapus. Tercatat di laporan Hapus & aktivasi.'); render(); }
+  catch (e) { b.aktif = true; render(); throw e; }
 });
 function askActivate(id) {
   const b = bid(id); if (!b) return;
@@ -757,8 +805,10 @@ function askActivate(id) {
     '<div class="row" style="margin-top:14px"><button class="btn alt" onclick="closeModal()">Batal</button><button class="btn" onclick="doActivate(\'' + id + '\')">' + ico('aktif') + 'Aktifkan</button></div>');
 }
 const doActivate = safe(async id => {
-  const r = await call('apiActivateBarang', id, $('#dxa').value);
-  S.barang = r.barang; closeModal(); toast('Barang diaktifkan kembali.'); render();
+  const alasan = $('#dxa').value, b = bid(id);
+  b.aktif = true; closeModal(); render(); toast('Mengaktifkan barang…');
+  try { const r = await call('apiActivateBarang', id, alasan); S.barang = r.barang; toast('Barang diaktifkan kembali.'); render(); }
+  catch (e) { b.aktif = false; render(); throw e; }
 });
 
 function dbRows() {
@@ -805,6 +855,15 @@ const saveBarang = safe(async () => {
   const d = { id: S.editId || undefined, nama: $('#dn').value, kode: $('#dk').value, kategori: $('#dc').value, satuan: $('#du').value, harga_normal: $('#dp').value, stok_min: $('#dm').value };
   if (!S.editId) { d.hpp = $('#dh').value; d.stok = $('#ds').value; }
   if (foto) d.foto_url = foto;
+  if (S.editId && bid(S.editId)) {   // ubah produk: tampilan langsung diperbarui, server menyusul
+    const old = Object.assign({}, bid(S.editId)), cur = bid(S.editId);
+    Object.assign(cur, { nama: d.nama, kode: d.kode || cur.kode, kategori: d.kategori, satuan: d.satuan, harga_jual: cur.promo ? cur.harga_jual : (Number(d.harga_normal) || cur.harga_jual), harga_normal: Number(d.harga_normal) || cur.harga_normal, stok_min: Number(d.stok_min) || 0 });
+    if (foto) cur.foto_url = foto;
+    closeModal(); render(); toast('Menyimpan…');
+    try { const r = await call('apiSaveBarang', d); S.barang = r.barang; S.editId = ''; toast('Data produk tersimpan.'); render(); }
+    catch (e) { Object.assign(cur, old); render(); throw e; }
+    return;
+  }
   const r = await call('apiSaveBarang', d);
   S.barang = r.barang; S.editId = ''; closeModal(); toast('Data produk tersimpan.'); render();
 });
@@ -826,7 +885,7 @@ const saveSuplier = safe(async () => {
 // BAGIAN 9: PROMO & DISKON
 // ════════════════════════════════════════════════════════
 VIEWS.promo = async () => {
-  S.promos = await call('apiPromoList');
+  S.promos = await callC('apiPromoList');
   const pm = {}; S.promos.forEach(p => { pm[p.id_barang] = p; });
   const rows = S.barang.filter(b => b.aktif).map(b => {
     const p = pm[b.id], rugi = p && p.harga_promo < b.hpp, aktif = p && p.mulai <= S.today && p.selesai >= S.today;
@@ -900,8 +959,15 @@ function askDelRec(jenis, id) {
     '<div class="row" style="margin-top:14px"><button class="btn alt" onclick="closeModal()">Batal</button><button class="btn bad" onclick="doDelRec(\'' + jenis + '\',\'' + id + '\')">' + ico('hapus') + 'Ya, hapus</button></div>');
 }
 const doDelRec = safe(async (jenis, id) => {
-  const c = $('#dsk'), r = await call('apiDeleteRecord', jenis, id, c ? c.checked : false);
-  S.barang = r.barang; closeModal(); toast('Catatan dihapus.'); render();
+  const c = $('#dsk'), sesuai = c ? c.checked : false;
+  const L = S.lap, onLap = S.view === 'laporan' && L.data, before = onLap ? L.data : null;
+  closeModal();
+  let rowEl = null;
+  if (onLap) { L.data = L.data.filter(x => x.id !== id); refreshLapTable(); }   // baris langsung hilang, server menyusul
+  else { const bt = document.querySelector('#main button[onclick*="askDelRec(\'' + jenis + '\',\'' + id + '\')"]'); rowEl = bt && bt.closest('tr'); if (rowEl) rowEl.style.display = 'none'; }
+  toast('Menghapus catatan…');
+  try { const r = await call('apiDeleteRecord', jenis, id, sesuai); S.barang = r.barang; toast('Catatan dihapus.'); render(); }
+  catch (e) { if (onLap) { L.data = before; refreshLapTable(); } else if (rowEl) rowEl.style.display = ''; throw e; }
 });
 function lapRows() {
   const L = S.lap, q = L.q.toLowerCase();
@@ -910,7 +976,7 @@ function lapRows() {
 function lapTable() { return tableHtml(COLS[S.lap.tab], lapRows(), true, ['jual', 'terima', 'retur', 'rusak', 'mutasi', 'barangLog'].indexOf(S.lap.tab) >= 0 ? S.lap.tab : ''); }
 function refreshLapTable() { $('#lt').innerHTML = lapTable(); }
 VIEWS.laporan = async () => {
-  const L = S.lap, r = await call('apiReport', L.tab, L.from, L.to);
+  const L = S.lap, r = await callC('apiReport', L.tab, L.from, L.to);
   L.data = r.rows;
   const tabs = [['jual', 'Penjualan'], ['terjual', 'Barang terjual'], ['terima', 'Penerimaan'], ['retur', 'Retur'], ['rusak', 'Barang rusak'], ['stok', 'Posisi stok'], ['mutasi', 'Mutasi stok'], ['barangLog', 'Hapus & aktivasi']];
   const kasirs = [...new Set((L.data || []).map(x => x.kasir).filter(Boolean))];
@@ -941,7 +1007,7 @@ function fallbackCopy(text, done) {
 }
 
 VIEWS.hpp = async () => {
-  const H = S.hppRange, d = await call('apiHpp', H.from, H.to), r = d.ringkasan;
+  const H = S.hppRange, d = await callC('apiHpp', H.from, H.to), r = d.ringkasan;
   const cols = [['nama', 'Barang'], ['hpp', 'HPP', 'rp'], ['harga_jual', 'Harga jual', 'rp'], ['margin', 'Margin', 'rp'], ['persen', 'Margin %'], ['qty', 'Qty terjual', 'n', 1], ['penjualan', 'Penjualan', 'rp', 1], ['laba', 'Laba kotor', 'rp', 1]];
   const rows = d.rows.map(x => Object.assign({}, x, { persen: x.persen.toFixed(1) + '%' }));
   return head('hpp') + '<div class="card"><div class="row"><label class="f">Dari<input class="in" type="date" value="' + H.from + '" onchange="S.hppRange.from=this.value;render()"></label><label class="f">Sampai<input class="in" type="date" value="' + H.to + '" onchange="S.hppRange.to=this.value;render()"></label></div></div>' +
@@ -965,7 +1031,7 @@ VIEWS.pengaturan = async () => {
   }
   html += '<div class="card"><h3>Ganti kata sandi</h3><div class="grid" style="gap:10px"><label class="f">Kata sandi lama<input class="in" id="po" type="password" autocomplete="current-password"></label><label class="f">Kata sandi baru (min. 6 karakter)<input class="in" id="pn" type="password" autocomplete="new-password"></label><button class="btn" onclick="changePwd()">Ubah kata sandi</button></div></div></div>';
   if (sup) {
-    const [hd, users] = [Object.keys(S.headers).map(k => S.headers[k]), await call('apiUsers')];
+    const [hd, users] = [Object.keys(S.headers).map(k => S.headers[k]), await callC('apiUsers')];
     S.users = users;
     html += '<div class="card" style="margin-top:14px"><h3>Header setiap menu</h3><div class="tw"><table><thead><tr><th>Menu</th><th>Judul</th><th>Subjudul</th></tr></thead><tbody>' +
       hd.map(h => '<tr><td>' + esc(h.kode) + '</td><td><input class="in s hj" data-k="' + h.kode + '" value="' + esc(h.judul) + '" style="min-width:180px"></td><td><input class="in s hs" data-k="' + h.kode + '" value="' + esc(h.subjudul) + '" style="min-width:260px"></td></tr>').join('') +
